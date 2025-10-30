@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BU MET IT Inventory Dashboard</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      padding: 0;
+      background-color: #f7f9fc;
+      color: #333;
+    }
+
+    header {
+      background-color: #c41e3a;
+      color: white;
+      padding: 1rem;
+      text-align: center;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .summary {
+      display: flex;
+      justify-content: space-around;
+      flex-wrap: wrap;
+      padding: 1rem;
+      background-color: white;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+      flex: 1;
+    }
+
+    .summary-item {
+      flex: 1;
+      text-align: center;
+      padding: 1rem;
+    }
+
+    .progress-circle {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      border: 6px solid lightgray;
+      position: relative;
+      margin: 0 auto;
+    }
+
+    .progress-circle.low { border-color: #f1c40f; }
+    .progress-circle.good { border-color: #2ecc71; }
+    .progress-circle.critical { border-color: #e74c3c; }
+
+    .inventory-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1rem;
+      padding: 1rem;
+    }
+
+    .card {
+      background-color: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+      padding: 1rem;
+      transition: all 0.3s ease;
+      position: relative;
+    }
+
+    .card h3 {
+      margin-top: 0;
+    }
+
+    .last-updated {
+      font-size: 0.8rem;
+      color: #666;
+      margin-bottom: 0.5rem;
+    }
+
+    .quantity {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-radius: 8px;
+      padding: 0.5rem;
+      margin-top: 0.5rem;
+      color: #fff;
+    }
+
+    .good { background-color: #2ecc71; }
+    .low { background-color: #f1c40f; }
+    .critical { background-color: #e74c3c; }
+
+    .quantity input {
+      width: 50px;
+      text-align: center;
+      font-size: 1rem;
+      border: none;
+      background: transparent;
+      color: #fff;
+    }
+
+    .quantity button {
+      border: none;
+      background: rgba(255,255,255,0.2);
+      color: white;
+      border-radius: 6px;
+      padding: 0.3rem 0.6rem;
+      cursor: pointer;
+    }
+
+    .quantity button:hover {
+      background: rgba(255,255,255,0.4);
+    }
+
+    .details {
+      display: none;
+      margin-top: 0.5rem;
+      background-color: #f7f9fc;
+      padding: 0.5rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+
+    .expand-btn {
+      background: none;
+      border: none;
+      color: #c41e3a;
+      cursor: pointer;
+      font-size: 1rem;
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+    }
+
+    .notes-popup {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      padding: 1rem;
+      z-index: 100;
+      width: 90%;
+      max-width: 500px;
+    }
+
+    .overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 99;
+    }
+
+    .add-btn, .reset-btn {
+      display: block;
+      margin: 1rem;
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .add-btn { background-color: #c41e3a; color: white; }
+    .reset-btn { background-color: #e74c3c; color: white; }
+
+  </style>
+</head>
+<body>
+  <header>
+    <div>Boston University MET IT Inventory Dashboard</div>
+    <button class="reset-btn" onclick="resetDashboard()">Reset Dashboard</button>
+  </header>
+
+  <section class="summary">
+    <div class="summary-item">
+      <div class="progress-circle good"></div>
+      <p>Items in Stock</p>
+    </div>
+    <div class="summary-item">
+      <div class="progress-circle low"></div>
+      <p>Items Running Low</p>
+    </div>
+    <div class="summary-item">
+      <div class="progress-circle critical"></div>
+      <p>Immediate Action Needed</p>
+    </div>
+  </section>
+
+  <button class="add-btn" onclick="addNewItem()">+ Quick Add Item</button>
+
+  <div class="inventory-container" id="inventoryContainer"></div>
+
+  <div class="overlay" id="overlay"></div>
+  <div class="notes-popup" id="notesPopup">
+    <h3>Edit Notes</h3>
+    <textarea id="notesInput" rows="5" style="width:100%;"></textarea>
+    <button onclick="saveNotes()">Save</button>
+    <button onclick="closeNotes()">Cancel</button>
+  </div>
+
+<script>
+const defaultItems = [
+  {name:'UtechSmart 11 in 1 USB C Hub', purpose:'Docking Station for Faculty/Staff', unitPrice:'49.99', purchasedThrough:'Amazon', leadTime:'1 to 2 Business Days', thresholds:{green:5,yellow:3,red:1}},
+  {name:'Lenovo 300 USB Keyboard - US English', purpose:'Wired Keyboard for Faculty/Staff', unitPrice:'14.2', purchasedThrough:'Lenovo', leadTime:'1 Week', thresholds:{green:10,yellow:3,red:0}},
+  {name:'Lenovo 300 USB Mouse', purpose:'Wired Keyboard for Faculty/Staff', unitPrice:'4.5', purchasedThrough:'Lenovo', leadTime:'1 Week', thresholds:{green:10,yellow:3,red:0}},
+  {name:'Evolve 20 Wired Headset (2025 Edition)', purpose:'Headset for Faculty/Staff', unitPrice:'48.98', purchasedThrough:'Amazon', leadTime:'1 Week', thresholds:{green:5,yellow:3,red:1}},
+  {name:'Jabra Speak 510+ Portable Speaker', purpose:'Conference Speaker for Faculty/Staff', unitPrice:'116.07', purchasedThrough:'Amazon', leadTime:'1 Week', thresholds:{green:5,yellow:2,red:1}},
+  {name:'j5create USB Streaming Webcam', purpose:'Webcam for Faculty/Staff', unitPrice:'34.98', purchasedThrough:'Amazon', leadTime:'1 to 2 Business Days', thresholds:{green:5,yellow:2,red:1}},
+  {name:'MP C6003 Waste Toner Bottle', purpose:'Maintenance for Ricoh Printers', unitPrice:'', purchasedThrough:'Ricoh', leadTime:'', thresholds:{green:3,yellow:null,red:1}},
+  {name:'MP C6003 Black Print Cartridge', purpose:'Maintenance for Ricoh Printers', unitPrice:'', purchasedThrough:'Ricoh', leadTime:'', thresholds:{green:5,yellow:2,red:1}},
+  {name:'MP C6003 Cyan Print Cartridge', purpose:'Maintenance for Ricoh Printers', unitPrice:'', purchasedThrough:'Ricoh', leadTime:'', thresholds:{green:5,yellow:2,red:1}},
+  {name:'MP C6003 Magenta Print Cartridge', purpose:'Maintenance for Ricoh Printers', unitPrice:'', purchasedThrough:'Ricoh', leadTime:'', thresholds:{green:5,yellow:2,red:1}},
+  {name:'MP C6003 Yellow Print Cartridge', purpose:'Maintenance for Ricoh Printers', unitPrice:'', purchasedThrough:'Ricoh', leadTime:'', thresholds:{green:5,yellow:2,red:1}},
+  {name:'MP 3554 Black Print Cartridge', purpose:'Maintenance for Ricoh Printers', unitPrice:'', purchasedThrough:'Ricoh', leadTime:'', thresholds:{green:1,yellow:null,red:0}},
+  {name:'Angusplay USB C Cable', purpose:'Connection to various computer devices', unitPrice:'34.19', purchasedThrough:'Amazon', leadTime:'1 to 2 Business Days', thresholds:{green:6,yellow:2,red:1}},
+  {name:'Tripp Lite HDMI Cable', purpose:'Connection to monitors', unitPrice:'18.29', purchasedThrough:'Amazon', leadTime:'1 Week', thresholds:{green:6,yellow:null,red:2}},
+  {name:'StarTech.com CAT6 Ethernet Cable', purpose:'Connection to monitors', unitPrice:'4.44', purchasedThrough:'Amazon', leadTime:'1 Week', thresholds:{green:10,yellow:3,red:1}},
+  {name:'Tripp Lite Display Port Cable', purpose:'Connection to monitors', unitPrice:'14.86', purchasedThrough:'SHI', leadTime:'1 Week', thresholds:{green:6,yellow:null,red:2}}
+];
+
+let items = JSON.parse(JSON.stringify(defaultItems));
+let currentEditingNotes = null;
+
+function renderCards() {
+  const container = document.getElementById('inventoryContainer');
+  container.innerHTML = '';
+
+  items.forEach((item, index) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const qty = localStorage.getItem(`qty-${index}`) || 0;
+    const notes = localStorage.getItem(`notes-${index}`) || '';
+    const updated = localStorage.getItem(`updated-${index}`) || 'Not yet updated';
+    const colorClass = getColorClass(qty, item.thresholds);
+
+    card.innerHTML = `
+      <div class="last-updated"><strong>Last Updated:</strong> ${updated}</div>
+      <h3>${item.name}</h3>
+      <button class="expand-btn" onclick="toggleDetails(${index})">▼</button>
+      <div class="quantity ${colorClass}">
+        <button onclick="updateQuantity(${index}, -1)">−</button>
+        <input id="qty-${index}" type="number" value="${qty}" min="0" onchange="manualUpdate(${index})">
+        <button onclick="updateQuantity(${index}, 1)">+</button>
+      </div>
+      <div id="details-${index}" class="details">
+        <p><strong>Purpose:</strong> ${item.purpose}</p>
+        <p><strong>Unit Price:</strong> ${item.unitPrice}</p>
+        <p><strong>Purchased Through:</strong> ${item.purchasedThrough}</p>
+        <p><strong>Lead Time:</strong> ${item.leadTime}</p>
+        <p><strong>Notes:</strong> ${notes}</p>
+        <button onclick="openNotes(${index})">📝 Edit Notes</button>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+function toggleDetails(index) {
+  const section = document.getElementById(`details-${index}`);
+  section.style.display = section.style.display === 'block' ? 'none' : 'block';
+}
+
+function getColorClass(qty, thresholds) {
+  qty = parseInt(qty);
+  if (qty <= thresholds.red) return 'critical';
+  if (thresholds.yellow && qty <= thresholds.yellow) return 'low';
+  if (qty >= thresholds.green) return 'good';
+  return 'low';
+}
+
+function updateQuantity(index, change) {
+  const input = document.getElementById(`qty-${index}`);
+  let newVal = parseInt(input.value) + change;
+  if (newVal < 0) newVal = 0;
+  input.value = newVal;
+  localStorage.setItem(`qty-${index}`, newVal);
+  localStorage.setItem(`updated-${index}`, new Date().toLocaleString());
+  renderCards();
+}
+
+function manualUpdate(index) {
+  const input = document.getElementById(`qty-${index}`);
+  localStorage.setItem(`qty-${index}`, input.value);
+  localStorage.setItem(`updated-${index}`, new Date().toLocaleString());
+  renderCards();
+}
+
+function openNotes(index) {
+  currentEditingNotes = index;
+  document.getElementById('overlay').style.display = 'block';
+  document.getElementById('notesPopup').style.display = 'block';
+  document.getElementById('notesInput').value = localStorage.getItem(`notes-${index}`) || '';
+}
+
+function saveNotes() {
+  const text = document.getElementById('notesInput').value;
+  localStorage.setItem(`notes-${currentEditingNotes}`, text);
+  localStorage.setItem(`updated-${currentEditingNotes}`, new Date().toLocaleString());
+  closeNotes();
+  renderCards();
+}
+
+function closeNotes() {
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('notesPopup').style.display = 'none';
+}
+
+function addNewItem() {
+  const name = prompt('Enter new item name:');
+  if (!name) return;
+  items.push({name, purpose:'', unitPrice:'', purchasedThrough:'', leadTime:'', thresholds:{green:5,yellow:2,red:1}});
+  renderCards();
+}
+
+function resetDashboard() {
+  if (!confirm('Are you sure you want to reset?')) return;
+  items = JSON.parse(JSON.stringify(defaultItems));
+  localStorage.clear();
+  renderCards();
+}
+
+renderCards();
+</script>
+</body>
+</html>
